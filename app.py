@@ -111,8 +111,19 @@ def render_shap_waterfall(base_pipe, df_row, title):
   ]
   X_df = pd.DataFrame(X_prep, columns=feature_names)
 
-  explainer = shap.TreeExplainer(clf)
-  shap_exp = explainer(X_df)
+  try:
+    explainer = shap.TreeExplainer(clf)
+    shap_exp = explainer(X_df)
+  except Exception:
+    # Respaldo instantáneo para XGBoost 3.x (evita el bug de base_score='[5E-1]')
+    # En datos estandarizados + OHE, un vector de ceros representa el perfil medio de referencia
+    background = pd.DataFrame(np.zeros((1, X_df.shape[1])), columns=feature_names)
+    explainer = shap.Explainer(
+        lambda x: clf.predict_proba(x)[:, 1],
+        background,
+        feature_names=feature_names,
+    )
+    shap_exp = explainer(X_df)
 
   # Si devuelve salida 3D (muestras, features, clases), seleccionar clase positiva (1)
   if len(shap_exp.shape) == 3:
